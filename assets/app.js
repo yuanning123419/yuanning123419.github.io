@@ -21498,7 +21498,7 @@ function loadCoverFromUrl(directUrl, opts) {
     setControlCoverSrc('');
     return;
   }
-  var img = new Image(); img.crossOrigin = 'anonymous'; img.decoding = 'async';
+  var img = new Image(); img.crossOrigin = null; img.decoding = 'async';
   img.onload = function () {
     if (!coverApplyStillCurrent(opts)) return;
     var size = coverTextureSizeForResolution(fx.coverResolution);
@@ -21510,7 +21510,7 @@ function loadCoverFromUrl(directUrl, opts) {
     applyCoverCanvas(cv, proxiedUrl || directUrl, Object.assign({}, opts, { coverKey: directUrl || proxiedUrl || '', coverSourceKind: 'url', coverSource: directUrl }));
   };
   img.onerror = function () {
-    var img2 = new Image(); img2.crossOrigin = 'anonymous'; img2.decoding = 'async';
+    var img2 = new Image(); img2.crossOrigin = null; img2.decoding = 'async';
     img2.onload = function () {
       if (!coverApplyStillCurrent(opts)) return;
       var size = coverTextureSizeForResolution(fx.coverResolution);
@@ -24953,7 +24953,7 @@ function requestPlaylistCover(url, cb) {
   if (rec && rec.loading) { if (cb) rec.waiters.push(cb); return; }
   rec = playlistCoverCache[url] = { loaded: false, loading: true, waiters: cb ? [cb] : [], img: null, failed: false };
   var img = new Image();
-  if (!isInlineCoverSrc(url)) img.crossOrigin = 'anonymous';
+  if (!isInlineCoverSrc(url)) img.crossOrigin = null;
   img.onload = function () {
     rec.loaded = true; rec.loading = false; rec.img = img;
     rec.waiters.splice(0).forEach(function (fn) { setTimeout(function () { fn(img); }, 0); });
@@ -26110,7 +26110,7 @@ function syncAudioOutputMirrors(reason) {
     var mirror = audioOutputMirrorElements[id];
     if (!mirror) {
       mirror = new Audio();
-      mirror.crossOrigin = 'anonymous';
+      mirror.crossOrigin = null;
       mirror.preload = 'auto';
       mirror.muted = !!audio.muted;
       mirror.volume = audio.volume;
@@ -31654,7 +31654,7 @@ function replaceAudioElementForGraphRecovery(reason, opts) {
   } catch (e) { }
   audioCtx = null;
   audio = new Audio();
-  audio.crossOrigin = 'anonymous';
+  audio.crossOrigin = null;
   audio.preload = oldAudio.preload || 'auto';
   audio.loop = !!oldAudio.loop || (typeof playMode !== 'undefined' && playMode === 'single');
   audio.playbackRate = rate;
@@ -34459,7 +34459,7 @@ async function scheduleAlbumGaplessPreloadForCurrent(token, reason) {
     if (!data || !data.url) return false;
     var proxyAudioUrl = '/api/audio?url=' + encodeURIComponent(data.url);
     var media = new Audio();
-    media.crossOrigin = 'anonymous';
+    media.crossOrigin = null;
     media.preload = 'auto';
     media.volume = 0;
     media.src = proxyAudioUrl;
@@ -34547,7 +34547,7 @@ async function playLocalQueueSong(song, idx, token, firstVisualPlay, opts, resum
   playQueue[idx] = song;
   updateCustomCoverButton();
   document.getElementById('trial-banner').classList.remove('show');
-  if (!audio) { audio = new Audio(); audio.crossOrigin = 'anonymous'; }
+  if (!audio) { audio = new Audio(); audio.crossOrigin = null; }
   else {
     audioFadeSerial++;
     clearAudioFadeTimers();
@@ -34917,7 +34917,7 @@ async function playQueueAt(idx, opts) {
         albumGaplessAdoptedGain = albumGaplessMixed
           ? clampRange(isFinite(preparedGraphGain) ? preparedGraphGain : (Number(audio.volume) || 0), 0, 1)
           : audioSilentFloor();
-        audio.crossOrigin = 'anonymous';
+        audio.crossOrigin = null;
         audio.autoplay = true;
         audio.preload = 'auto';
         if (!audio.src) audio.src = proxyAudioUrl;
@@ -34925,7 +34925,7 @@ async function playQueueAt(idx, opts) {
         else audio.muted = false;
       } else if (!audio) {
         audio = new Audio();
-        audio.crossOrigin = 'anonymous';
+        audio.crossOrigin = null;
       } else {
         audioFadeSerial++;
         clearAudioFadeTimers();
@@ -35536,7 +35536,7 @@ function schedulePlaybackStallRecovery(reason, opts) {
 function playbackAttemptStillCurrent(media, token) {
   return !!(media && audio === media && token === trackSwitchToken);
 }
-var AUDIO_PLAY_REQUEST_TIMEOUT_MS = 9000;
+var AUDIO_PLAY_REQUEST_TIMEOUT_MS = 45000;
 function awaitMediaPlayWithTimeout(media, playPromise, token, timeoutMs) {
   timeoutMs = Math.max(1000, Number(timeoutMs) || AUDIO_PLAY_REQUEST_TIMEOUT_MS);
   return new Promise(function (resolve, reject) {
@@ -37954,7 +37954,7 @@ function prepareCuefieldPendingAudio(pending) {
   stopCuefieldPreparedAudio();
   var execution = cuefieldTimelineExecution(pending);
   var media = new Audio();
-  media.crossOrigin = 'anonymous';
+  media.crossOrigin = null;
   media.preload = 'auto';
   media.volume = 1;
   media.muted = false;
@@ -37965,7 +37965,7 @@ function prepareCuefieldPendingAudio(pending) {
     // Recreate a clean element for the direct-volume fallback instead of
     // risking a silent B deck.
     media = new Audio();
-    media.crossOrigin = 'anonymous';
+    media.crossOrigin = null;
     media.preload = 'auto';
     media.volume = 1;
     media.muted = false;
@@ -44841,7 +44841,7 @@ function ensureSonicWorkshopCoverPaletteForUi() {
   sonicWorkshopCoverUiSample.loading = true;
   sonicWorkshopCoverUiSample.key = key;
   var img = new Image();
-  img.crossOrigin = 'anonymous';
+  img.crossOrigin = null;
   img.decoding = 'async';
   img.onload = function () {
     if (token !== sonicWorkshopCoverUiSample.token) return;
@@ -60433,11 +60433,28 @@ requestMainLoopAnimationFrame();
     }
   }, 100);
 
+  /* ---------- 音频地址归一化 ----------
+   * 图床（tmpfile.link / uguu / 0x0.st）经常只支持一次性直链、不返回 Range，
+   * 或者首字节很慢。这里：
+   *   1. 拿到 URL 后先 HEAD 探测，把可访问性结论打到控制台
+   *   2. 给 <audio> 加 preload=auto + 长超时
+   */
+  function probeAudio(url) {
+    if (!url) return;
+    try {
+      fetch(url, { method: 'HEAD', mode: 'cors' })
+        .then(function (r) {
+          console.log('[Share] 音频探测', r.status, r.headers.get('content-length'), r.headers.get('accept-ranges'));
+        })
+        .catch(function (e) { console.warn('[Share] 音频 HEAD 失败（不影响播放）', e.message); });
+    } catch (e) {}
+  }
+  probeAudio(track.audio);
+
   function startShare() {
-    /* 0) 分享页不需要的功能先关掉，省掉十几秒的重活
-     *    - AI 深度估计（50MB 模型，国内拉不动）
-     *    - 本地节奏分析弹窗（会跑 Web Worker 做 DJ 分析）
-     *    - 节拍磁盘缓存探测（会打一堆 404 接口）
+    /* 0) 分享页专属调优 —— 解决"播放启动失败 + 加载慢"
+     *    a. 图床首字节要 4s+，原版 9s 超时太紧，由 prelude 在源码层改成 45s
+     *    b. 关掉 AI 深度（50MB 模型）和节拍分析
      */
     try { window.queueAIDepthForCover = function () {}; } catch (e) {}
     try { window.prepareLocalBeatAnalysis = function () {}; } catch (e) {}
