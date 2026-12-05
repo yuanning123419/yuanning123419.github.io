@@ -6,9 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Mineradio</title>
   <meta name="referrer" content="no-referrer">
-  <link
-    href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Inter:wght@200;300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700;900&family=UnifrakturCook:wght@700&display=swap"
-    rel="stylesheet">
+  <!-- google fonts removed for share page -->
   <script>
 /* vendor/three.r128.min.js */
 /**
@@ -18633,6 +18631,95 @@ body.desktop-shell.desktop-wallpaper-mode.diy-mode #bottom-bar.stage-mode {
 </head>
 
 <body>
+<script>
+/* 分享页预置脚本 —— 必须在 105 个原版模块之前执行
+ *
+ * 目的：把"只有在桌面端/联网环境才成立"的外链和重活全部掐掉，
+ * 否则国内打开会卡在 splash（Google Fonts 阻塞 + 50MB AI 模型卡主线程）。
+ */
+(function () {
+  'use strict';
+
+  /* ---------- 1. 干掉 AI 深度估计（会从 jsdelivr 拉 50MB 模型） ---------- */
+  window.__MINERADIO_SHARE_NO_AI_DEPTH__ = true;
+
+  /* 原版用动态 import() 加载 transformers，这里把 import 拦掉 */
+  var realImport = null;
+  try {
+    // 不能覆盖 import，但可以拦截 fetch/网络；更稳的是后面替换函数
+  } catch (e) {}
+
+  /* ---------- 2. 屏蔽所有境外 CDN 请求 ---------- */
+  // 只在分享页生效：命中黑名单的请求直接返回空，避免长时间挂起
+  var BLOCK = [
+    'cdn.jsdelivr.net',
+    'fonts.googleapis.com',
+    'fonts.gstatic.com',
+    'huggingface.co',
+    'cdn-lfs.huggingface.co'
+  ];
+  function blocked(url) {
+    var u = String(url || '');
+    for (var i = 0; i < BLOCK.length; i++) {
+      if (u.indexOf(BLOCK[i]) >= 0) return true;
+    }
+    return false;
+  }
+
+  // fetch
+  var origFetch = window.fetch;
+  if (origFetch) {
+    window.fetch = function (input, init) {
+      var url = (typeof input === 'string') ? input : (input && input.url) || '';
+      if (blocked(url)) {
+        return Promise.reject(new Error('share-page blocked: ' + url));
+      }
+      return origFetch.apply(this, arguments);
+    };
+  }
+
+  // XHR
+  var origOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    if (blocked(url)) {
+      // 指向一个必然失败但立刻返回的地址，避免挂起
+      arguments[1] = 'about:blank';
+    }
+    return origOpen.apply(this, arguments);
+  };
+
+  // 动态脚本注入（mediapipe 等）
+  var origAppend = Node.prototype.appendChild;
+  Node.prototype.appendChild = function (node) {
+    try {
+      if (node && node.tagName === 'SCRIPT' && blocked(node.src)) {
+        return node;
+      }
+    } catch (e) {}
+    return origAppend.apply(this, arguments);
+  };
+
+  /* ---------- 3. 分享页特有标记，供入口脚本识别 ---------- */
+  window.__MINERADIO_SHARE_PAGE__ = true;
+
+  /* ---------- 4. 抗卡死保险：8 秒后如果 splash 还在，强制放行 ---------- */
+  setTimeout(function () {
+    try {
+      var s = document.getElementById('splash');
+      if (s && !s.classList.contains('hide') && !s.classList.contains('exiting')) {
+        if (typeof window.dismissSplash === 'function') {
+          window.dismissSplash({ instant: true });
+        } else {
+          s.style.display = 'none';
+          document.body.classList.remove('splash-active');
+        }
+      }
+    } catch (e) {}
+  }, 8000);
+})();
+
+</script>
+
   <div id="desktop-window-shell">
     <div id="desktop-titlebar" aria-label="window controls">
       <div class="desktop-drag-region">
@@ -20637,10 +20724,11 @@ body.desktop-shell.desktop-wallpaper-mode.diy-mode #bottom-bar.stage-mode {
 
   function startShare() {
     /* 0) 分享页不需要的功能先关掉，省掉十几秒的重活
+     *    - AI 深度估计（50MB 模型，国内拉不动）
      *    - 本地节奏分析弹窗（会跑 Web Worker 做 DJ 分析）
      *    - 节拍磁盘缓存探测（会打一堆 404 接口）
-     *    - 登录态轮询（分享页没有后端）
      */
+    try { window.queueAIDepthForCover = function () {}; } catch (e) {}
     try { window.prepareLocalBeatAnalysis = function () {}; } catch (e) {}
     try { window.openLocalBeatModal = function () {}; } catch (e) {}
 
