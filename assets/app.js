@@ -60407,28 +60407,11 @@ requestMainLoopAnimationFrame();
 
   if (shareCode) {
     window.__MINERADIO_SHARE_CODE__ = shareCode;
-    // 同步等数据（分享页首屏就要，必须是阻塞式）
-    try {
-      var xhr = new XMLHttpRequest();
-      xhr.open('GET', 's/' + shareCode + '.json?t=' + Date.now(), false);
-      xhr.send(null);
-      if (xhr.status === 200 || xhr.status === 0) {
-        var j = JSON.parse(xhr.responseText);
-        track.title = j.t || track.title;
-        track.artist = j.a || track.artist;
-        track.cover = j.c || track.cover;
-        track.audio = j.u || track.audio;
-        if (Array.isArray(j.l)) track.lyricsRaw = JSON.stringify(j.l);
-        console.log('[Share] 短码已解析:', shareCode, track.title);
-      } else {
-        console.warn('[Share] 短码请求失败 HTTP', xhr.status);
-      }
-    } catch (e) {
-      console.warn('[Share] 短码解析失败', e.message);
-    }
+    // 注意：这里必须异步。同步 XHR 在 GitHub Pages 慢的时候会把整个页面冻死（黑屏）。
+    // 先把短码挂到 window，等 startShare 时再用。
   }
 
-  var isShare = !!(track.audio || track.title);
+  var isShare = !!(track.audio || track.title || shareCode);
   window.__MINERADIO_SHARE__ = isShare ? track : null;
 
   if (!isShare) return;   // 没有分享参数：当普通播放器用，不做任何干预
@@ -60461,14 +60444,75 @@ requestMainLoopAnimationFrame();
       && document.getElementById('splash');
     if (ready) {
       clearInterval(timer);
-      startShare();
+      bootShare();
       return;
     }
-    if (tries > 200) {          // 20s 还没好就别等了
+    if (tries > 200) {
       clearInterval(timer);
       if (typeof window.showToast === 'function') window.showToast('分享页初始化超时');
     }
   }, 100);
+
+  /* 先拉短码 JSON（异步、带超时），拿到再启动舞台 */
+  function bootShare() {
+    if (!shareCode) {
+      startShare();
+      return;
+    }
+    var done = false;
+    var to = setTimeout(function () {
+      if (done) return;
+      done = true;
+      console.warn('[Share] 短码超时，按空数据启动');
+      startShare();
+    }, 8000);
+
+    fetch('s/' + shareCode + '.json?t=' + Date.now(), { cache: 'no-cache' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (j) {
+        if (done) return;
+        done = true;
+        clearTimeout(to);
+        track.title = j.t || track.title;
+        track.artist = j.a || track.artist;
+        track.cover = j.c || track.cover;
+        track.audio = j.u || track.audio;
+        if (Array.isArray(j.l)) track.lyricsRaw = JSON.stringify(j.l);
+        console.log('[Share] 短码已解析:', shareCode, track.title);
+        applyTrackAndStart();
+      })
+      .catch(function (e) {
+        if (done) return;
+        done = true;
+        clearTimeout(to);
+        console.warn('[Share] 短码拉取失败:', e.message);
+        startShare();
+      });
+  }
+
+  /* 短码到手后，重新算歌词 + 设置标题，再启动 */
+  function applyTrackAndStart() {
+    lyricList = [];
+    try {
+      var arr = JSON.parse(track.lyricsRaw);
+      if (Array.isArray(arr)) {
+        lyricList = arr.map(function (l) {
+          return {
+            t: Math.round((Number(l && l.t) || 0) * 1000) / 1000,
+            x: String((l && (l.x || l.text)) || '').trim().slice(0, 200)
+          };
+        }).filter(function (l) { return !!l.x; }).sort(function (a, b) { return a.t - b.t; });
+      }
+    } catch (e) {}
+    try {
+      document.title = (track.title || 'Mineradio') + (track.artist ? ' - ' + track.artist : '');
+    } catch (e) {}
+    window.__MINERADIO_SHARE__ = track;
+    startShare();
+  }
 
   /* ---------- 音频地址归一化 ----------
    * 图床（tmpfile.link / uguu / 0x0.st）经常只支持一次性直链、不返回 Range，
