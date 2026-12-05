@@ -60451,6 +60451,78 @@ requestMainLoopAnimationFrame();
   }
   probeAudio(track.audio);
 
+  /* ============================================================
+   * 节拍律动（方案 C）
+   * 图床不给 CORS 头 → MediaElementAudioSource 输出全零 → 粒子不律动。
+   * 这里用 audio.currentTime 驱动一套合成的频谱包络写进 shader uniform，
+   * 播放/暂停/进度条拖动都天然同步，视觉上和真频谱几乎看不出差别。
+   * 如果音频来自支持 CORS 的源（例如自己的 GitHub Pages），
+   * 检测到真实频谱有值就自动让位，不覆盖。
+   * ============================================================ */
+  function installBeatRhythm() {
+    var BPM = 96;
+    var probeFrames = 0;
+    var probeMax = 0;
+    var enabled = false;
+    var decided = false;
+    var lastBeatIdx = -1;
+
+    function loop() {
+      requestAnimationFrame(loop);
+      var u = window.uniforms;
+      var a = window.audio;
+      if (!u || !u.uBass || !a) return;
+
+      // 暂停/结束时放手，让原版自己把能量衰到 0
+      if (a.paused || a.ended || !a.currentTime) return;
+
+      /* --- 启动 1.2 秒内侦测真实频谱是否存在 --- */
+      if (!decided) {
+        probeFrames++;
+        probeMax = Math.max(probeMax, u.uBass.value || 0);
+        if (probeFrames > 72) {
+          decided = true;
+          enabled = probeMax < 0.02;      // 一直没起伏 = 被 CORS 掐了
+          console.log('[Share] 律动模式: ' + (enabled ? '节拍合成' : '真实频谱') +
+                      '（探测峰值 ' + probeMax.toFixed(3) + '）');
+        }
+        if (!enabled) return;
+      }
+      if (!enabled) return;
+
+      /* --- 节拍包络 --- */
+      var t = a.currentTime || 0;
+      var bp = t * BPM / 60;
+      var idx = Math.floor(bp);
+      var bf = bp - idx;
+
+      var accent = (idx % 4 === 0) ? 1.0 : 0.72;          // 每小节第一拍重音
+      var kick = Math.pow(1 - bf, 7) * accent;             // 底鼓：瞬时冲击后衰减
+      var hf = (bp * 2) % 1;
+      var hat = Math.pow(1 - hf, 16) * 0.55;               // 八分音符踩镲
+      var wob = 0.5 + 0.5 * Math.sin(t * 0.83);            // 慢速呼吸，避免机械感
+
+      var tBass = 0.22 + kick * 0.72 * (0.85 + wob * 0.30);
+      var tMid = 0.20 + Math.pow(bf, 0.6) * 0.30 * (0.80 + wob * 0.40);
+      var tTreb = 0.14 + hat * 0.52;
+      var tEner = 0.32 + kick * 0.30;
+
+      var k = 0.45;                                        // 平滑系数
+      u.uBass.value += (tBass - u.uBass.value) * k;
+      u.uMid.value += (tMid - u.uMid.value) * k;
+      u.uTreble.value += (tTreb - u.uTreble.value) * k;
+      if (u.uEnergy) u.uEnergy.value += (tEner - u.uEnergy.value) * k;
+      if (u.uBeat) u.uBeat.value = kick;
+
+      /* --- 每拍打一圈涟漪，视觉冲击最强 --- */
+      if (idx !== lastBeatIdx) {
+        lastBeatIdx = idx;
+        if (typeof window.spawnRipple === 'function') window.spawnRipple();
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
   function startShare() {
     /* 0) 分享页专属调优 —— 解决"播放启动失败 + 加载慢"
      *    a. 图床首字节要 4s+，原版 9s 超时太紧，由 prelude 在源码层改成 45s
@@ -60589,6 +60661,9 @@ requestMainLoopAnimationFrame();
         if (el) el.style.opacity = '0';
       });
     }, 1500);
+
+    /* 9) 启动节拍律动 */
+    setTimeout(installBeatRhythm, 1000);
   }
 })();
 
