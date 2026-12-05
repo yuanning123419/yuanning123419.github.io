@@ -60391,6 +60391,43 @@ requestMainLoopAnimationFrame();
     audio: b64urlDecode(P.u) || '',
     lyricsRaw: b64urlDecode(P.l) || '[]'
   };
+
+  /* ---------- 短码模式：player.html?c=xxxxxx ----------
+   * 软件把歌曲数据写成仓库里的 /s/<code>.json，
+   * 链接只有 60 字符，打开后自动拉取并还原。
+   */
+  var shareCode = '';
+  try {
+    var q = String(location.search || '').replace(/^\?/, '');
+    q.split('&').forEach(function (kv) {
+      var i = kv.indexOf('=');
+      if (i > 0 && kv.slice(0, i) === 'c') shareCode = decodeURIComponent(kv.slice(i + 1));
+    });
+  } catch (e) {}
+
+  if (shareCode) {
+    window.__MINERADIO_SHARE_CODE__ = shareCode;
+    // 同步等数据（分享页首屏就要，必须是阻塞式）
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', 's/' + shareCode + '.json?t=' + Date.now(), false);
+      xhr.send(null);
+      if (xhr.status === 200 || xhr.status === 0) {
+        var j = JSON.parse(xhr.responseText);
+        track.title = j.t || track.title;
+        track.artist = j.a || track.artist;
+        track.cover = j.c || track.cover;
+        track.audio = j.u || track.audio;
+        if (Array.isArray(j.l)) track.lyricsRaw = JSON.stringify(j.l);
+        console.log('[Share] 短码已解析:', shareCode, track.title);
+      } else {
+        console.warn('[Share] 短码请求失败 HTTP', xhr.status);
+      }
+    } catch (e) {
+      console.warn('[Share] 短码解析失败', e.message);
+    }
+  }
+
   var isShare = !!(track.audio || track.title);
   window.__MINERADIO_SHARE__ = isShare ? track : null;
 
