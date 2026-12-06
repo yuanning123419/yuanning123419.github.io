@@ -2,7 +2,7 @@
   font-family:"AaWeiDuXinDong";
   src:url("font.woff2") format("woff2");
   font-style:normal;
-  font-display:swap;
+  font-display:optional;
 }
 /* 原版底栏依赖的 CSS 变量，从 index.css 的 :root 原样搬来 */
 :root{
