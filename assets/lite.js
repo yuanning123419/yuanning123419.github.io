@@ -376,6 +376,30 @@
     document.body.classList.remove('diy-mode', 'stage-mode', 'simple-mode');
   })();
 
+  /* 只保留用户圈定的 4 个控件：下载 / 上一首 / 播放暂停 / 下一首
+     其余按钮全部隐藏（原版有一堆功能，lite 页不实现就别留） */
+  (function trimBar() {
+    var KEEP = ['download-btn', 'prev-btn', 'play-btn', 'next-btn'];
+    var HIDE = [
+      'heart-btn', 'collect-btn', 'share-btn', 'video-download-btn',
+      'play-mode-btn', 'cuefield-automix-btn', 'mini-queue-btn',
+      'lyrics-toggle-btn', 'lyric-timing-control', 'volume-control',
+      'controls-hide-btn', 'immersive-btn', 'quality-control'
+    ];    HIDE.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    /* 顺带隐藏队列气泡 */
+    var q = document.getElementById('mini-queue-popover');
+    if (q) q.style.display = 'none';
+    /* 只保留 mini-queue 的分隔线也去掉 */
+    document.querySelectorAll('#controls button').forEach(function (el) {
+      var keep = false;
+      KEEP.forEach(function (k) { if (el.id === k) keep = true; });
+      if (!keep && (el.id === '' || el.tagName === 'BUTTON')) el.style.display = 'none';
+    });
+  })();
+
   var lyrBox = $('lyricsInner');
 
   /* 原版底栏元素 */
@@ -394,14 +418,42 @@
     };
   }
 
-  /* 原版前后切歌按钮 */
-  ['prev-btn', 'next-btn'].forEach(function (id, k) {
-    var b = $(id);
-    if (b) b.onclick = function () {
-      audio.currentTime = Math.max(0, Math.min(audio.duration || 0,
-        audio.currentTime + (k === 0 ? -10 : 10)));
+  /* ---- 上一首 / 下一首：改成后退 / 快进 10 秒 ---- */
+  var prevBtn = $('prev-btn');
+  var nextBtn = $('next-btn');
+
+  if (prevBtn) {
+    prevBtn.title = '后退 10 秒';
+    prevBtn.onclick = function () {
+      audio.currentTime = Math.max(0, (audio.currentTime || 0) - 10);
     };
-  });
+  }
+  if (nextBtn) {
+    nextBtn.title = '快进 10 秒';
+    nextBtn.onclick = function () {
+      var d = audio.duration || 0;
+      var t = (audio.currentTime || 0) + 10;
+      audio.currentTime = d ? Math.min(d, t) : t;
+    };
+  }
+
+  /* ---- 下载按钮：直接把当前音频存下来 ---- */
+  var dlBtn = $('download-btn');
+  if (dlBtn) {
+    dlBtn.onclick = function () {
+      var src = audio.src;
+      if (!src) return;
+      var name = ((window.__MINERADIO_SHARE__ || {}).title || 'mineradio') + '.mp3';
+      var a = document.createElement('a');
+      a.href = src;
+      a.download = name;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    };
+  }
 
   /* 进度条点击跳转 */
   if (barProgress) {
@@ -456,16 +508,16 @@
     var p = d ? (c / d) * 100 : 0;
     if (barFill) barFill.style.width = p + '%';
     if (barThumb) barThumb.style.left = p + '%';
+    var td = $('time-display');
+    if (td) td.textContent = fmt(c) + ' / ' + fmt(d);
+  });
+  audio.addEventListener('loadedmetadata', function () {
+    var td = $('time-display');
+    if (td) td.textContent = '0:00 / ' + fmt(audio.duration);
   });
   audio.addEventListener('error', function () {
     console.warn('[Lite] 音频错误', audio.error && audio.error.code);
   });
-
-  /* 原版底栏的 QQ/时长胶囊等静态装饰，填上内容避免空着 */
-  function fillBarStatic() {
-    var durEl = document.querySelector('#controls .control-duration, #controls #duration, .ctrl-duration');
-    if (durEl) durEl.textContent = '0:00 / 0:00';
-  }
 
   /* ============ 9. 启动 ============ */
   function applyTrack(tk) {
@@ -495,9 +547,47 @@
       audio.src = tk.audio;
       audio.play().catch(function () {});
     }
-    fillBarStatic();
+    window.__MINERADIO_SHARE__ = tk;
   }
 
+
+  /* ============ 播放队列（上一首/下一首真正切歌） ============ */
+  var queue = [];
+  var qIdx = 0;
+
+  function loadTrackAt(i) {
+    if (!queue.length) return;
+    qIdx = (i + queue.length) % queue.length;
+    applyTrack(queue[qIdx]);
+    spawnRipple(0, 0, 1.1);
+  }
+
+  window.__MR_PREV__ = function () {
+    if (queue.length > 1) loadTrackAt(qIdx - 1);
+    else audio.currentTime = 0;
+  };
+  window.__MR_NEXT__ = function () {
+    if (queue.length > 1) {
+      loadTrackAt(qIdx + 1);
+    } else {
+      // 单曲：重播
+      audio.currentTime = 0;
+      audio.play().catch(function () {});
+    }
+  };
+
+  audio.addEventListener('ended', function () {
+    if (queue.length > 1) loadTrackAt(qIdx + 1);
+    else audio.currentTime = 0;
+  });
+
+  function setQueue(list, startIdx) {
+    queue = Array.isArray(list) ? list.filter(Boolean) : [];
+    qIdx = startIdx || 0;
+    if (!queue.length) return false;
+    applyTrack(queue[qIdx]);
+    return true;
+  }
   function boot() {
     document.getElementById('loading').classList.add('off');
     requestAnimationFrame(frame);
@@ -507,7 +597,14 @@
       fetch('s/' + shareCode + '.json?t=' + Date.now())
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (j) {
-          applyTrack({ title: j.t, artist: j.a, cover: j.c, audio: j.u, lyrics: j.l || [] });
+          /* 支持两种数据：单曲 {t,a,c,u,l} 或队列 {songs:[...], idx:0} */
+          if (Array.isArray(j.songs) && j.songs.length) {
+            setQueue(j.songs.map(function (s) {
+              return { title: s.t, artist: s.a, cover: s.c, audio: s.u, lyrics: s.l || [] };
+            }), j.idx || 0);
+          } else {
+            setQueue([{ title: j.t, artist: j.a, cover: j.c, audio: j.u, lyrics: j.l || [] }], 0);
+          }
         })
         .catch(function (e) {
           console.warn('[Lite] 短码失败', e.message);
@@ -515,7 +612,7 @@
           document.getElementById('artist').textContent = '错误码 ' + shareCode;
         });
     } else {
-      applyTrack(track);
+      setQueue([track], 0);
     }
   }
 
