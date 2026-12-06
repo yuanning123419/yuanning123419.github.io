@@ -515,9 +515,7 @@
     var td = $('time-display');
     if (td) td.textContent = '0:00 / ' + fmt(audio.duration);
   });
-  audio.addEventListener('error', function () {
-    console.warn('[Lite] 音频错误', audio.error && audio.error.code);
-  });
+
 
   /* ============ 9. 启动 ============ */
   function applyTrack(tk) {
@@ -544,10 +542,34 @@
     }
     if (Array.isArray(tk.lyrics) && tk.lyrics.length) buildLyrics(tk.lyrics);
     if (tk.audio) {
-      audio.src = tk.audio;
-      audio.play().catch(function () {});
+      playWithFallback(tk.audio);
     }
     window.__MINERADIO_SHARE__ = tk;
+  }
+
+  /* 音频多源回退：<audio> 只能一个 src，主源失败自动切 CDN 镜像 */
+  function playWithFallback(primary) {
+    var triedCdn = /cdn\.jsdelivr\.net|cdn\.statically\.io/.test(primary);
+    var m = primary.match(/^https:\/\/yuanning123419\.github\.io\/(.+)$/);
+    var alt = (m && !triedCdn)
+      ? 'https://cdn.jsdelivr.net/gh/yuanning123419/yuanning123419.github.io@main/' + m[1]
+      : '';
+
+    var usedAlt = false;
+    audio.onerror = null;
+    audio.onerror = function () {
+      if (usedAlt || !alt) {
+        console.warn('[Lite] 音频全部源失败', audio.error && audio.error.code);
+        return;
+      }
+      usedAlt = true;
+      console.warn('[Lite] 主源失败，切 CDN 镜像');
+      audio.src = alt;
+      audio.play().catch(function () {});
+    };
+
+    audio.src = primary;
+    audio.play().catch(function () {});
   }
 
 
@@ -594,10 +616,10 @@
     spawnRipple(0, 0, 1.0);
 
     if (shareCode) {
-      fetch('s/' + shareCode + '.json?t=' + Date.now())
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      /* 短码 JSON 也做多源竞速：GitHub 原站 + jsdelivr CDN
+         手机上哪个先通就用哪个，避免单点慢 */
+      fetchShareJson(shareCode)
         .then(function (j) {
-          /* 支持两种数据：单曲 {t,a,c,u,l} 或队列 {songs:[...], idx:0} */
           if (Array.isArray(j.songs) && j.songs.length) {
             setQueue(j.songs.map(function (s) {
               return { title: s.t, artist: s.a, cover: s.c, audio: s.u, lyrics: s.l || [] };
@@ -614,6 +636,33 @@
     } else {
       setQueue([track], 0);
     }
+  }
+
+  /* 多源竞速拉取短码 JSON */
+  function fetchShareJson(code) {
+    var urls = [
+      's/' + code + '.json',
+      'https://cdn.jsdelivr.net/gh/yuanning123419/yuanning123419.github.io@main/s/' + code + '.json',
+      'https://cdn.statically.io/gh/yuanning123419/yuanning123419.github.io/main/s/' + code + '.json'
+    ];
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var failed = 0;
+      urls.forEach(function (u) {
+        fetch(u + (u.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function (j) {
+            if (settled) return;
+            settled = true;
+            console.log('[Lite] JSON 来源:', u.split('/')[0] + '//' + u.split('/')[2]);
+            resolve(j);
+          })
+          .catch(function () {
+            failed++;
+            if (!settled && failed === urls.length) reject(new Error('all sources failed'));
+          });
+      });
+    });
   }
 
   if (document.readyState === 'loading') {
