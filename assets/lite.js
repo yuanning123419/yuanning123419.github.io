@@ -273,12 +273,12 @@
       if (r.str > 0) rcount++;
     }
 
-    /* ---- 相机：绕 Y 轴环绕 + 俯仰，形成立体旋转 ---- */
-    var camR = 6.4 + Math.sin(t * 0.18) * 0.20 - bands.energy * 0.14;
-    var ang = t * 0.085;
+    /* ---- 相机：星河预设需要拉远，缓慢环绕 ---- */
+    var camR = 7.4 + Math.sin(t * 0.17) * 0.35;
+    var ang = t * 0.045;
     var ex = Math.sin(ang) * camR;
     var ez = Math.cos(ang) * camR;
-    var ey = 1.15 + Math.sin(t * 0.13) * 0.35;
+    var ey = 1.0 + Math.sin(t * 0.11) * 0.55;
     persp(mProj, Math.PI / 4, W / H, 0.1, 100);
     look(mView, [ex, ey, ez], [0, 0, 0], [0, 1, 0]);
     mul(mPV, mProj, mView);
@@ -314,7 +314,7 @@
     u1('uTime', t);
     u1('uBass', bands.bass); u1('uMid', bands.mid); u1('uTreble', bands.treble);
     u1('uBeat', bands.beat); u1('uEnergy', bands.energy);
-    u1('uIntensity', 0.52); u1('uPreset', 0);
+    u1('uIntensity', 0.85); u1('uPreset', 5);
     u1('uHasCover', hasCover); u1('uAlpha', 1); u1('uBurst', 0);
     u1('uPointScale', (H / 1080) * 0.40); u1('uSpeed', 1);
     u1('uTwist', 0); u1('uColorBoost', 1.1); u1('uScatter', 0);
