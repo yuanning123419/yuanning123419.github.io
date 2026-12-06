@@ -1725,8 +1725,37 @@ body.diy-mode #controls{
 
 
   /* ============ 9. 启动 ============ */
+  /* 专属字体：分享 JSON 里带 f 字段时，注入只含本首歌词的字体子集（5-20KB） */
+  function injectShareFont(url) {
+    if (!url) return;
+    try {
+      var style = document.createElement('style');
+      style.id = 'share-font';
+      style.textContent =
+        '@font-face{font-family:"AaaSong";src:url(' + url + ') format("woff2");' +
+        'font-style:normal;font-display:block;}';
+      document.head.appendChild(style);
+      // 等字体就绪后把全局字体栈切过去（保证不漏字，加载前用系统字体）
+      var fam = '"AaaSong",';
+      var targets = ['body', '#title', '#artist', '.lyr', '#brand', '.control-title', '.control-artist',
+        '#control-title-text', '#control-artist', '#time-display'];
+      // 直接改 body，其余元素大多继承
+      document.documentElement.style.setProperty('--mr-font', fam);
+      var css = document.createElement('style');
+      css.textContent = targets.map(function (s) {
+        return s + '{font-family:' + fam + '"AaWeiDuXinDong",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif !important}';
+      }).join('\n');
+      css.id = 'share-font-apply';
+      document.head.appendChild(css);
+      console.log('[Lite] 专属字体已注入:', url.split('/').pop());
+    } catch (e) {
+      console.warn('[Lite] 字体注入失败', e && e.message);
+    }
+  }
+
   function applyTrack(tk) {
     if (!tk) return;
+    if (tk.font) injectShareFont(tk.font);
     if (tk.title) {
       var tEl = document.getElementById('title');
       if (tEl) tEl.textContent = tk.title;
@@ -1834,10 +1863,10 @@ body.diy-mode #controls{
         .then(function (j) {
           if (Array.isArray(j.songs) && j.songs.length) {
             setQueue(j.songs.map(function (s) {
-              return { title: s.t, artist: s.a, cover: s.c, audio: s.u, lyrics: s.l || [] };
+              return { title: s.t, artist: s.a, cover: s.c, audio: s.u, font: s.f || '', lyrics: s.l || [] };
             }), j.idx || 0);
           } else {
-            setQueue([{ title: j.t, artist: j.a, cover: j.c, audio: j.u, lyrics: j.l || [] }], 0);
+            setQueue([{ title: j.t, artist: j.a, cover: j.c, audio: j.u, font: j.f || '', lyrics: j.l || [] }], 0);
           }
         })
         .catch(function (e) {
