@@ -1734,15 +1734,15 @@ body.diy-mode #controls{
         '@font-face{font-family:"AaaSong";src:url(' + url + ') format("woff2");' +
         'font-style:normal;font-display:block;}';
       document.head.appendChild(style);
-      // 等字体就绪后把全局字体栈切过去（保证不漏字，加载前用系统字体）
+      // 字体栈只挂 AaaSong + 系统字体，不再回退到 150KB 的全局字体，
+      // 避免浏览器为了兜底去下载大文件
       var fam = '"AaaSong",';
-      var targets = ['body', '#title', '#artist', '.lyr', '#brand', '.control-title', '.control-artist',
-        '#control-title-text', '#control-artist', '#time-display'];
-      // 直接改 body，其余元素大多继承
-      document.documentElement.style.setProperty('--mr-font', fam);
+      var targets = ['body', '#title', '#artist', '.lyr', '#brand',
+        '.control-title', '.control-artist', '#control-title-text', '#control-artist',
+        '#time-display', '.dock-title', '.dock-artist'];
       var css = document.createElement('style');
       css.textContent = targets.map(function (s) {
-        return s + '{font-family:' + fam + '"AaWeiDuXinDong",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif !important}';
+        return s + '{font-family:' + fam + '-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif !important}';
       }).join('\n');
       css.id = 'share-font-apply';
       document.head.appendChild(css);
