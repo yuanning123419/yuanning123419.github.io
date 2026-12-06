@@ -69,7 +69,7 @@
   }
 
   /* ============ 2. 几何：封面粒子网格 ============ */
-  var GRID = 180, PLANE = 4.8, COUNT = GRID * GRID;
+  var GRID = 260, PLANE = 4.8, COUNT = GRID * GRID;
   var posArr = new Float32Array(COUNT * 3);
   var uvArr = new Float32Array(COUNT * 2);
   var randArr = new Float32Array(COUNT);
@@ -273,10 +273,14 @@
       if (r.str > 0) rcount++;
     }
 
-    /* ---- 相机 ---- */
-    var camZ = 6.6 + Math.sin(t * 0.23) * 0.14 - bands.energy * 0.16;
+    /* ---- 相机：绕 Y 轴环绕 + 俯仰，形成立体旋转 ---- */
+    var camR = 6.4 + Math.sin(t * 0.18) * 0.20 - bands.energy * 0.14;
+    var ang = t * 0.085;
+    var ex = Math.sin(ang) * camR;
+    var ez = Math.cos(ang) * camR;
+    var ey = 1.15 + Math.sin(t * 0.13) * 0.35;
     persp(mProj, Math.PI / 4, W / H, 0.1, 100);
-    look(mView, [Math.sin(t * 0.13) * 0.28, Math.cos(t * 0.11) * 0.18, camZ], [0, 0, 0], [0, 1, 0]);
+    look(mView, [ex, ey, ez], [0, 0, 0], [0, 1, 0]);
     mul(mPV, mProj, mView);
 
     gl.clearColor(0.012, 0.014, 0.022, 1);
@@ -310,9 +314,9 @@
     u1('uTime', t);
     u1('uBass', bands.bass); u1('uMid', bands.mid); u1('uTreble', bands.treble);
     u1('uBeat', bands.beat); u1('uEnergy', bands.energy);
-    u1('uIntensity', 0.85); u1('uPreset', 0);
+    u1('uIntensity', 0.52); u1('uPreset', 0);
     u1('uHasCover', hasCover); u1('uAlpha', 1); u1('uBurst', 0);
-    u1('uPointScale', (H / 1080) * 0.62); u1('uSpeed', 1);
+    u1('uPointScale', (H / 1080) * 0.40); u1('uSpeed', 1);
     u1('uTwist', 0); u1('uColorBoost', 1.1); u1('uScatter', 0);
     u1('uCoverRes', 2); u1('uBgFade', 0.2);
     u1('uBloomStrength', 0.52); u1('uBloomSize', 2.4);
