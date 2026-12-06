@@ -133,17 +133,33 @@
   }
   makeFallback();
 
+  /* 封面 URL 瘦身：网易云支持 ?param=200y200 拿缩略图，体积只有原图 1/10 */
+  function slimCoverUrl(u) {
+    if (!u) return '';
+    var s = String(u);
+    // 网易云 CDN
+    if (/music\.126\.net/.test(s)) {
+      if (!/\?param=/.test(s)) s += (s.indexOf('?') >= 0 ? '&' : '?') + 'param=200y200';
+      return s;
+    }
+    // QQ 音乐
+    if (/y\.qq\.com|qpic\.cn/.test(s)) {
+      return s.replace(/\/\d+$/, '/200');
+    }
+    return s;
+  }
+
   function loadCover(url) {
     if (!url) return;
     var img = new Image();
-    img.crossOrigin = 'anonymous';     // 封面来自网易云等，需要 CORS 才能取像素
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
     img.onload = function () {
       try {
         gl.bindTexture(gl.TEXTURE_2D, coverTex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
         hasCover = 1;
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-        // 取主色做背景光晕
+        // 取主色
         var c = document.createElement('canvas');
         c.width = c.height = 32;
         var x = c.getContext('2d');
@@ -155,11 +171,10 @@
         }
         if (n) document.body.style.background =
           'radial-gradient(circle at 50% 45%, rgb(' + (r / n | 0) + ',' + (g2 / n | 0) + ',' + (b / n | 0) + ') 0%, #05060a 70%)';
-        /* 原版底栏封面用 background-image，见 applyTrack */
-      } catch (e) { /* 跨域取不到像素也不影响渲染 */ }
+      } catch (e) {}
     };
     img.onerror = function () {};
-    img.src = url;
+    img.src = slimCoverUrl(url);
   }
 
   /* ============ 5. 涟漪 + 音频 ============ */
@@ -535,7 +550,7 @@
       loadCover(tk.cover);
       if (barCover) {
         barCover.classList.remove('cover-empty');
-        barCover.style.backgroundImage = 'url("' + tk.cover + '")';
+        barCover.style.backgroundImage = 'url("' + slimCoverUrl(tk.cover) + '")';
         barCover.style.backgroundSize = 'cover';
         barCover.style.backgroundPosition = 'center';
       }
@@ -641,20 +656,18 @@
   /* 多源竞速拉取短码 JSON */
   function fetchShareJson(code) {
     var urls = [
-      's/' + code + '.json',
+      's/' + code + '.json' + '?t=' + Date.now(),
       'https://cdn.jsdelivr.net/gh/yuanning123419/yuanning123419.github.io@main/s/' + code + '.json',
       'https://cdn.statically.io/gh/yuanning123419/yuanning123419.github.io/main/s/' + code + '.json'
     ];
     return new Promise(function (resolve, reject) {
-      var settled = false;
-      var failed = 0;
+      var settled = false, failed = 0;
       urls.forEach(function (u) {
-        fetch(u + (u.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' })
+        fetch(u, { cache: 'no-store' })
           .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
           .then(function (j) {
             if (settled) return;
             settled = true;
-            console.log('[Lite] JSON 来源:', u.split('/')[0] + '//' + u.split('/')[2]);
             resolve(j);
           })
           .catch(function () {
